@@ -9,7 +9,7 @@ import subprocess
 import threading
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -73,6 +73,11 @@ except ModuleNotFoundError:
 
 GITHUB_RESPONSE_MAX_BYTES = 4 * 1024 * 1024
 GITHUB_READ_TIMEOUT_SECONDS = 10.0
+# 没有 release 的仓库每轮看最近几条提交；详情请求按仓库封顶，守住 Actions 墙钟和 API 限额。
+GITHUB_COMMIT_SCAN_MAX_ITEMS = 20
+GITHUB_COMMIT_DETAIL_MAX_REQUESTS = 3
+# 必须短于归档保留期（14 天）。
+GITHUB_COMMIT_LOOKBACK_DAYS = 7
 YOUTUBE_RSS_RETRY_ATTEMPTS = 3
 YOUTUBE_RSS_RETRY_SLEEP_SECONDS = 2.0
 YOUTUBE_RSS_TRANSIENT_STATUS = frozenset({404, 429, 500, 502, 503})
@@ -277,6 +282,109 @@ def _github_release_item(
         },
     )
 
+def _github_commit_fallback_items(
+    session: requests.Session,
+    now: datetime,
+    *,
+    api_url: str,
+    headers: dict[str, str],
+    deadline: float | None,
+    repo_label: str,
+    repo_identity: str,
+    site_name: str,
+    display_name: str,
+    result_meta: dict[str, Any] | None,
+) -> list[RawItem]:
+    """没有 release 的仓库：在最近几条提交里挑最新一条够分量的，每轮至多一条。
+
+    只看最上面一条时，PR 合并提交、改 README 会把同一批里的新功能整个盖住。
+    最新一条照旧总会参评；更早的提交只看 GITHUB_COMMIT_LOOKBACK_DAYS 天内的，
+    回看期短于归档保留期，免得早已过期的旧提交被再捞回来。
+    """
+    commits_url = _github_commits_url(api_url)
+    commit_payload = _github_get_json(
+        session,
+        commits_url,
+        params={"per_page": GITHUB_COMMIT_SCAN_MAX_ITEMS},
+        headers=headers,
+        deadline=deadline,
+    )
+    if not isinstance(commit_payload, list):
+        raise ValueError("github_commits_invalid_response")
+    if not commit_payload:
+        if result_meta is not None:
+            result_meta["skip_reason"] = "empty_repository"
+        return []
+
+    lookback_start = now - timedelta(days=GITHUB_COMMIT_LOOKBACK_DAYS)
+    candidates: list[tuple[str, str, datetime, str]] = []
+    for index, commit in enumerate(commit_payload[:GITHUB_COMMIT_SCAN_MAX_ITEMS]):
+        if not isinstance(commit, dict):
+            raise ValueError("github_commits_invalid_response")
+        sha = str(commit.get("sha") or "").strip()
+        commit_data = commit.get("commit") if isinstance(commit.get("commit"), dict) else {}
+        message_lines = str(commit_data.get("message") or "").strip().splitlines()
+        message = (message_lines[0].strip() if message_lines else "") or sha[:12]
+        timestamp = parse_date_any(
+            (commit_data.get("committer") or {}).get("date")
+            or (commit_data.get("author") or {}).get("date"),
+            now,
+        )
+        if not sha or timestamp is None:
+            if index == 0:
+                raise ValueError("github_commit_timestamp_invalid" if sha else "github_commit_invalid_response")
+            continue
+        if index > 0 and timestamp < lookback_start:
+            continue
+        # 列表里没有文件；只有「有功能意图、只差文件证据」的提交才值得再要一次详情。
+        if score_github_commit(commit).rejected_reason != "missing_product_code":
+            continue
+        url = str(commit.get("html_url") or "").strip() or f"https://github.com/{repo_label}/commit/{sha}"
+        candidates.append((sha, message, timestamp, url))
+
+    for sha, message, timestamp, url in candidates[:GITHUB_COMMIT_DETAIL_MAX_REQUESTS]:
+        commit_detail = _github_get_json(
+            session,
+            f"{commits_url}/{sha}",
+            params=None,
+            headers=headers,
+            deadline=deadline,
+        )
+        if not isinstance(commit_detail, dict):
+            raise ValueError("github_commit_detail_invalid_response")
+        detail_sha = str(commit_detail.get("sha") or "").strip()
+        if detail_sha and detail_sha != sha:
+            raise ValueError("github_commit_detail_identity_mismatch")
+        detail_decision = score_github_commit(commit_detail)
+        if not detail_decision.visible:
+            continue
+        title = f"{repo_label} 提交: {message}"
+        commit_meta = {
+            "summary": title,
+            "github_source_kind": "commit_fallback",
+            "github_repo_identity": repo_identity,
+            "github_entry_identity": f"commit:{sha}",
+            "commit_sha": sha,
+            "repo": repo_label,
+        }
+        _remember_github_importance(commit_meta, detail_decision)
+        return [
+            RawItem(
+                site_id=GITHUB_REPO_SUBSCRIPTION_SITE_ID,
+                site_name=site_name,
+                source=display_name or "GitHub版本订阅",
+                title=title,
+                url=url,
+                published_at=timestamp,
+                meta=commit_meta,
+            )
+        ]
+
+    if result_meta is not None:
+        result_meta["skip_reason"] = "no_important_update"
+    return []
+
+
 def fetch_github_repo_subscription(
     session: requests.Session,
     now: datetime,
@@ -349,77 +457,20 @@ def fetch_github_repo_subscription(
     if payload and not out and result_meta is not None:
         result_meta["skip_reason"] = "no_important_update"
     if not payload:
-        commits_url = _github_commits_url(api_url)
-        commit_payload = _github_get_json(
-            session,
-            commits_url,
-            params={"per_page": 1},
-            headers=headers,
-            deadline=deadline,
-        )
-        if not isinstance(commit_payload, list):
-            raise ValueError("github_commits_invalid_response")
-        if commit_payload:
-            commit = commit_payload[0]
-            if not isinstance(commit, dict):
-                raise ValueError("github_commits_invalid_response")
-            sha = str(commit.get("sha") or "").strip()
-            commit_data = commit.get("commit") if isinstance(commit.get("commit"), dict) else {}
-            message = str(commit_data.get("message") or "").strip().splitlines()[0].strip()
-            message = message or sha[:12]
-            timestamp = parse_date_any(
-                (commit_data.get("committer") or {}).get("date")
-                or (commit_data.get("author") or {}).get("date"),
-                now,
-            )
-            if not sha or timestamp is None:
-                raise ValueError("github_commit_timestamp_invalid" if sha else "github_commit_invalid_response")
-            summary_decision = score_github_commit(commit)
-            if summary_decision.rejected_reason != "missing_product_code":
-                if result_meta is not None:
-                    result_meta["skip_reason"] = "no_important_update"
-                return []
-            commit_detail = _github_get_json(
+        out.extend(
+            _github_commit_fallback_items(
                 session,
-                f"{commits_url}/{sha}",
-                params=None,
+                now,
+                api_url=api_url,
                 headers=headers,
                 deadline=deadline,
+                repo_label=repo_label,
+                repo_identity=repo_identity,
+                site_name=site_name,
+                display_name=display_name,
+                result_meta=result_meta,
             )
-            if not isinstance(commit_detail, dict):
-                raise ValueError("github_commit_detail_invalid_response")
-            detail_sha = str(commit_detail.get("sha") or "").strip()
-            if detail_sha and detail_sha != sha:
-                raise ValueError("github_commit_detail_identity_mismatch")
-            detail_decision = score_github_commit(commit_detail)
-            if not detail_decision.visible:
-                if result_meta is not None:
-                    result_meta["skip_reason"] = "no_important_update"
-                return []
-            url = str(commit.get("html_url") or "").strip() or f"https://github.com/{repo_label}/commit/{sha}"
-            title = f"{repo_label} 提交: {message}"
-            commit_meta = {
-                "summary": title,
-                "github_source_kind": "commit_fallback",
-                "github_repo_identity": repo_identity,
-                "github_entry_identity": f"commit:{sha}",
-                "commit_sha": sha,
-                "repo": repo_label,
-            }
-            _remember_github_importance(commit_meta, detail_decision)
-            out.append(
-                RawItem(
-                    site_id=GITHUB_REPO_SUBSCRIPTION_SITE_ID,
-                    site_name=site_name,
-                    source=display_name or "GitHub版本订阅",
-                    title=title,
-                    url=url,
-                    published_at=timestamp,
-                    meta=commit_meta,
-                )
-            )
-        elif result_meta is not None:
-            result_meta["skip_reason"] = "empty_repository"
+        )
     if first_collect_backfill:
         out = trim_first_collect_backfill_items(out, now, keep_latest=int(max_items or 1))
     return out

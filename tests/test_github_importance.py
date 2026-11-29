@@ -653,3 +653,130 @@ def test_commit_scope_thresholds_are_inclusive() -> None:
 )
 def test_archive_visibility_gate(record, expected) -> None:
     assert github_archive_record_is_reader_visible(record) is expected
+
+
+def _commit_summary(sha_char: str, message: str, date: str, repo: str = "example/repo") -> dict:
+    sha = sha_char * 40
+    return {
+        "sha": sha,
+        "html_url": f"https://github.com/{repo}/commit/{sha}",
+        "commit": {"message": message, "committer": {"date": date}},
+    }
+
+
+class _CommitHistorySession:
+    """releases 为空；commits 列表与逐条详情按 sha 返回，并记下请求过哪些详情。"""
+
+    def __init__(self, summaries: list[dict], files_by_sha: dict[str, list[dict]]):
+        self.summaries = summaries
+        self.files_by_sha = files_by_sha
+        self.detail_shas: list[str] = []
+        self.list_params: list[dict] = []
+
+    def get(self, url, **kwargs):
+        if url.endswith("/releases"):
+            return _JsonResponse([])
+        if url.endswith("/commits"):
+            self.list_params.append(dict(kwargs.get("params") or {}))
+            return _JsonResponse(self.summaries)
+        sha = url.rsplit("/", 1)[-1]
+        self.detail_shas.append(sha)
+        summary = next(item for item in self.summaries if item["sha"] == sha)
+        return _JsonResponse({**summary, "files": self.files_by_sha.get(sha, [])})
+
+
+def test_commit_fallback_looks_past_merge_tip_to_recent_feature() -> None:
+    merge = _commit_summary("m", "Merge pull request #20 from someone/feat/reasoning-effort", "2026-11-21T12:00:00Z")
+    fix = _commit_summary("f", "fix(请求): 未知主机不再附带 reasoning_effort", "2026-11-21T11:00:00Z")
+    feat = _commit_summary("a", "feat: 按能力选择推理强度，挂在「管理提示词」页", "2026-11-21T10:00:00Z")
+    session = _CommitHistorySession(
+        [merge, fix, feat],
+        {feat["sha"]: [
+            source_file("src/reasoning.ts", status="added", changes=80),
+            source_file("src/prompts.ts", changes=40),
+        ]},
+    )
+    result_meta: dict = {}
+
+    items = fetch_github_repo_subscription(
+        session,
+        datetime.fromisoformat("2026-11-22T00:00:00+00:00"),
+        api_url="https://api.github.com/repos/example/repo/releases",
+        repo_label="example/repo",
+        source_id="online_github_repo_1",
+        result_meta=result_meta,
+    )
+
+    assert [item.meta["commit_sha"] for item in items] == [feat["sha"]]
+    assert items[0].meta["github_source_kind"] == "commit_fallback"
+    assert github_archive_record_is_reader_visible(items[0].meta) is True
+    # Merge 与无功能意图的 fix 不值得花一次详情请求。
+    assert session.detail_shas == [feat["sha"]]
+    assert session.list_params and session.list_params[0]["per_page"] > 1
+    assert result_meta == {"skip_reason": ""}
+
+
+def test_commit_fallback_ignores_older_commits_beyond_lookback() -> None:
+    tip = _commit_summary("t", "docs: update readme", "2026-11-28T12:00:00Z")
+    old_feat = _commit_summary("o", "feat: add workspace runner", "2026-10-01T10:00:00Z")
+    session = _CommitHistorySession(
+        [tip, old_feat],
+        {old_feat["sha"]: [source_file("src/runner.py", status="added", changes=200)]},
+    )
+    result_meta: dict = {}
+
+    items = fetch_github_repo_subscription(
+        session,
+        datetime.fromisoformat("2026-11-29T00:00:00+00:00"),
+        api_url="https://api.github.com/repos/example/repo/releases",
+        repo_label="example/repo",
+        result_meta=result_meta,
+    )
+
+    assert items == []
+    assert session.detail_shas == []
+    assert result_meta == {"skip_reason": "no_important_update"}
+
+
+def test_commit_fallback_still_judges_an_old_tip_commit() -> None:
+    tip = _commit_summary("t", "feat!: launch workspace automation", "2026-07-15T12:00:00Z")
+    session = _CommitHistorySession(
+        [tip],
+        {tip["sha"]: [source_file("src/workspace_runner.py", status="added", changes=40)]},
+    )
+
+    items = fetch_github_repo_subscription(
+        session,
+        datetime.fromisoformat("2026-11-29T00:00:00+00:00"),
+        api_url="https://api.github.com/repos/example/repo/releases",
+        repo_label="example/repo",
+    )
+
+    assert [item.meta["commit_sha"] for item in items] == [tip["sha"]]
+
+
+def test_commit_fallback_caps_detail_requests_per_repo() -> None:
+    summaries = [
+        _commit_summary(char, f"feat: add module {index}", f"2026-11-28T{10 + index:02d}:00:00Z")
+        for index, char in enumerate("abcdef")
+    ]
+    summaries.reverse()  # 新的在前，和 GitHub 一致
+    # 详情里只有文档改动，全部判为不重要。
+    session = _CommitHistorySession(
+        summaries,
+        {item["sha"]: [source_file("docs/guide.md")] for item in summaries},
+    )
+    result_meta: dict = {}
+
+    items = fetch_github_repo_subscription(
+        session,
+        datetime.fromisoformat("2026-11-29T00:00:00+00:00"),
+        api_url="https://api.github.com/repos/example/repo/releases",
+        repo_label="example/repo",
+        result_meta=result_meta,
+    )
+
+    assert items == []
+    assert len(session.detail_shas) == 3
+    assert session.detail_shas == [item["sha"] for item in summaries[:3]]
+    assert result_meta == {"skip_reason": "no_important_update"}
