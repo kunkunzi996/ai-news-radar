@@ -34,10 +34,16 @@ YouTube 订阅成员、脚本 `?v=` / 工作台 `wb=` 见 `AGENTS.md`。已阅�
 ### 清理历史条目的禁区
 
 能删 `data/archive.json` 历史的默认只有一条链路：「保存/同步信源配置」把删掉的源登记进
-`config/online-sources.json` 顶层 `deleted_sources` 台账并随配置提交，**Actions 管线**在写出
-`data/**` 之前按台账剔除（`scripts/radar/deleted_sources.py`）。**NUC 本机绝不改写 `data/**`**——
+`config/online-sources.json` 顶层 `deleted_sources` 台账并随配置提交，**采集管线**（`scripts/update_news.py`）在写出
+`data/**` 之前按台账剔除（`scripts/radar/deleted_sources.py`）。
+
+生产采集现在在 NUC：计划任务 `RadarHomeCollect` 每 30 分钟（:15 / :45）跑 `scripts/windows/collect-at-home.ps1`，
+在 `C:\AI-news-reader\ai-news-radar-run` 写出 `data/**`，再由 `publish-local.ps1` 推给本机站点；不提交 GitHub。
+云端 Actions「Update AI News Snapshot」、`RadarAutoFF`、`RadarSnapshotNudge` 都已停用（2026-11-29 核对）。
+所以 NUC 运行目录里 `data/**` 有改动是正常的。**除 `RadarHomeCollect` 外，不许在 NUC 就地手改或清洗 `data/**`**——
 2026-09-11 本机就地清洗把工作区弄脏、挡住 `RadarAutoFF` 又在 `merge_sync` 收尾被 stash 盖回，
 `radar.wanyouomnia.cn` 停更 13 小时（见 `docs/bugs/BUG-04-删源本地清洗挡住NUC快进.md`）。
+代码合进 `master` 后，在 NUC 运行目录手动 `git pull --ff-only`；下一轮采集生效，不用重启。不要 reset，不要覆盖 `data/**`。
 窄例外见 `docs/rules/archive-cleanup-exceptions.md`。
 
 1. 采集范围 `active_source_ids` 绝不可用来过滤归档。
@@ -57,9 +63,9 @@ YouTube 订阅成员、脚本 `?v=` / 工作台 `wb=` 见 `AGENTS.md`。已阅�
 1. 恢复只能 `git restore --source=stash@{0} -- .`，不要 `git checkout stash@{0} -- .`。
 2. 不可改用 `pull --rebase --autostash`。
 3. stash 不带 `-u`；只碰本次压入的 `stash@{0}`。
-4. NUC `RadarAutoFF` 只跑 Git 跟踪的 `scripts/windows/auto-ff.sh`；成败以 `logs/auto-ff.log` 的结构化 `reason` 为准。失败保留工作区，禁止 reset/强推/覆盖 `data/**`。连续 3 次失败会写 `event=alert`；`data/**` 出现 `worktree_dirty` 本身就是缺陷（本机不该写它），先查是谁写的，再手工 `git restore --worktree -- data/`。
+4. NUC `RadarAutoFF`（当前已停用）只跑 Git 跟踪的 `scripts/windows/auto-ff.sh`；成败以 `logs/auto-ff.log` 的结构化 `reason` 为准。失败保留工作区，禁止 reset/强推/覆盖 `data/**`。连续 3 次失败会写 `event=alert`。云端采集时代 `data/**` 出现 `worktree_dirty` 是缺陷；现在由 `RadarHomeCollect` 本机写 `data/**`，脏是正常的，不要 `git restore` 掉。要重新启用 `RadarAutoFF` 前，先另开一轮定好它和本机采集怎么共存。
 
-NUC `RadarSnapshotNudge` 每 30 分钟跑 Git 跟踪的 `scripts/windows/nudge_snapshot.py`。正在跑，或 40 分钟内成功过，就不按「马上跑」；更旧才 `workflow_dispatch`。钥匙在仓库外 `C:\AI-news-reader\secrets\snapshot-dispatch.token`，不要写入仓库或日志。GitHub 整份关掉 Actions 时记 `event=alert reason=actions_disabled`。
+NUC `RadarSnapshotNudge`（当前已停用）原为每 30 分钟跑 Git 跟踪的 `scripts/windows/nudge_snapshot.py`。正在跑，或 40 分钟内成功过，就不按「马上跑」；更旧才 `workflow_dispatch`。钥匙在仓库外 `C:\AI-news-reader\secrets\snapshot-dispatch.token`，不要写入仓库或日志。GitHub 整份关掉 Actions 时记 `event=alert reason=actions_disabled`。
 
 `merge_sync` 必须先推送合并提交再 CAS 移动本机 `master`；永远不得 purge 或改写归档历史。
 
