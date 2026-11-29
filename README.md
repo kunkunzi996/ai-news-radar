@@ -584,6 +584,8 @@ $env:MEDIACRAWLER_XHS_SOURCE_NAME='陈抱一'
 GitHub 版本订阅默认以 `AlkaidLab/foundation-sunshine` 作为无配置时的兜底项目，并支持线上配置中的
 多个 GitHub 项目。它只展示 70 分以上的正式大版本或大功能更新；预发布和普通维护更新会被隐藏。
 仓库没有 Release 时，只有经 commit 详情证明同时具备功能意图和实质产品代码改动的大功能才会展示。
+每轮读最近 20 条提交，挑最新一条够分的：最新一条总会参评，更早的只看 7 天内；Merge、文档和无功能意图的提交不再要详情，
+详情每仓库每轮至多 3 次，每轮每仓库仍至多一条。
 它不需要用户登录 GitHub；线上 Actions 可使用自身 `GITHUB_TOKEN` 提高公开 API 限额。刷新后它会进入
 主页面“我的订阅”栏目，并在 `data/source-status.json` 里显示为
 `github_foundation_sunshine_releases`。

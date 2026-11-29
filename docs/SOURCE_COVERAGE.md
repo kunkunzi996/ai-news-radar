@@ -233,6 +233,11 @@ baseline, then let the aggregator layer add breadth.
   are hidden; stable major/minor releases pass directly, while patch releases need
   strong feature notes. Repositories without Releases expose a commit only when
   feature intent and product-code scope independently confirm a major capability.
+  The commit fallback scans the latest 20 commits and keeps the newest passing
+  one, so a merge or README commit on top no longer hides a feature below it:
+  the newest commit is always judged, older ones only within 7 days (shorter
+  than the 14-day archive), and detail requests are capped at 3 per repository
+  per run.
   `AlkaidLab/foundation-sunshine` remains the no-config fallback, and accepted
   updates appear in the `我的订阅` lane.
 - **Maobidao WeChat public-account backup**: supported as a public backup-site

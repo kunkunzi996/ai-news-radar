@@ -237,7 +237,7 @@ Preview and requires an explicit confirmation before Apply.
 
 - One GitHub account is supported, with at most 200 public stars; the 201st public star aborts the entire run.
 - Private repositories contribute only to a skipped count; their names, URLs, and ids are never shown.
-- GitHub updates pass a dedicated 70/100 high-confidence gate. Pre-releases and docs/test/CI/format/dependency-only updates are hidden. Stable major/minor releases are preferred; patch releases need strong feature notes. Repositories without Releases show a commit only when its message states feature intent and its commit details prove substantive product-code changes.
+- GitHub updates pass a dedicated 70/100 high-confidence gate. Pre-releases and docs/test/CI/format/dependency-only updates are hidden. Stable major/minor releases are preferred; patch releases need strong feature notes. Repositories without Releases show a commit only when its message states feature intent and its commit details prove substantive product-code changes. Each run scans the latest 20 commits and keeps the newest one that passes: the newest commit is always judged, older ones only within 7 days; merge, docs and no-intent commits skip the detail request, which is capped at 3 per repository per run.
 - Unstarring only disables the managed source. It does not delete the source or trigger pending purge; history ages out under `archive_days`.
 - The UI reports `no_change`, `pushed`, `saved_not_committed`, and `committed_not_pushed`, plus partial/deferred, stale, and Recovery states.
 - Apply pushes only an exact operation commit proven by its manifest, operation trailer, stable patch-id, and file hashes; it never uses a bare `git push` or whole-worktree restore.

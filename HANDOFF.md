@@ -3,7 +3,13 @@
 > 跨窗口接力用，只写下一轮必须知道的。长期施工规则在 `CLAUDE.md`，完整状态在 `PROJECT_STATE.md`。
 
 
-## 当前入口（2026-11-09）：油管频道地址按订阅去拉（#73 已合）
+## 当前入口（2026-11-29）：GitHub 无 Release 仓库看最近几条提交（#76 已合，已上生产）
+
+- master `d0677c5`：[PR #76](https://github.com/kunkunzi996/ai-news-radar/pull/76)。没有 Release 的仓库读最近 20 条提交，挑最新一条够分的；更早的只看 7 天内，详情每仓库每轮至多 3 次，每轮每仓库仍至多一条。
+- NUC 运行目录已快进到 `d0677c5`，工作区只剩 `data/**` 和未跟踪的 `RESTORE-xsel-20261029.txt`，没有代码手改，可以 `git pull --ff-only`；仍不要 reset。生产采集是 `RadarHomeCollect`，Actions 采集与 `RadarAutoFF` 都已停用，合 master 后要手动快进。
+- 本仓无活跃四文件。补丁版本门槛、非标准版本号识别、高频发版占栏仍是待议的打分取舍。
+
+## 此前（2026-11-09）：油管频道地址按订阅去拉（#73 已合）
 
 - master `6a852b67`：[PR #73](https://github.com/kunkunzi996/ai-news-radar/pull/73)。频道 `rss` 地址按订阅请求；清单文件只来自 `opmlrss`。不要再把 `https://` 写进 OPML 路径。
 - 用户已确认雷达页油管红标消失。油管官方订阅偶发 404 仍走原来的 3 次重试和 `keep_last_rss`，不要换 RSSHub。
