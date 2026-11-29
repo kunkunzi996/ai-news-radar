@@ -1,7 +1,16 @@
 # PROJECT_STATE
 
 
-## 当前（2026-11-09）：油管频道地址按订阅去拉（#73 已合，红标已消失）
+## 当前（2026-11-29）：GitHub 无 Release 仓库看最近几条提交（#76 已合，已上生产）
+
+- master `d0677c5`：[PR #76](https://github.com/kunkunzi996/ai-news-radar/pull/76)。提交兜底抽成 `_github_commit_fallback_items`：读最近 20 条，挑最新一条够 70 分的；最新一条总会参评，更早的只看 7 天内（短于归档 14 天）；Merge / 文档 / 无功能意图不发详情请求，详情每仓库每轮至多 3 次；每轮每仓库仍至多一条，按日合并不变。
+- 根因：原先只评最上面一条提交。PR 合并提交、改 README 在最上面时，同批 feat 看不见（`biuworks/bilibili-digest` 11-21 的 feat 被 `Merge pull request #20` 盖住）。打分规则、release 路径、`empty_repository` / `no_important_update` 语义都没改。
+- 验收：`tests/test_github_importance.py` + `tests/test_topic_filter.py` 242 passed（新增 4 条，2 条改前红）。全量 `pytest -q` 896 passed、14 failed，这 14 条在干净 `origin/master` 同样失败（bridge 采集、github_stars、public_blog_feeds、local_server 真实配置、we_mp_rss workflow），与本 diff 无关。真实 GitHub：`bilibili-digest` 以 11-22 为当前时间能抓到那条 feat。
+- 部署：NUC `C:\AI-news-reader\ai-news-radar-run` 已 `git pull --ff-only` 到 `d0677c5`，工作区只有 `data/**` 和一个未跟踪 `RESTORE-xsel-20261029.txt`，没有代码手改。2026-11-29 13:57 手动跑 `RadarHomeCollect`：结果 0，`failed_sites` 空，GitHub 41 仓库全部 ok、无错误码、耗时 42 秒（上一轮 33 秒）。本轮没有新增 GitHub 条目，最近 7 天没有够分的新提交。
+- 生产采集现在是 NUC `RadarHomeCollect`（每 30 分钟，:15 / :45）。云端 Actions「Update AI News Snapshot」已 disabled_manually，`RadarAutoFF`、`RadarSnapshotNudge` 也是 Disabled，合 master 后要手动快进 NUC。
+- 未改：补丁版本门槛、`shadcn@x.y.z` / `x.y-stable` 版本号识别、高频发版仓库占栏。当前无活跃 SPEC/PLAN/TASK/TEST，小修无四文件可归档。
+
+## 此前（2026-11-09）：油管频道地址按订阅去拉（#73 已合，红标已消失）
 
 - master `6a852b67`：[PR #73](https://github.com/kunkunzi996/ai-news-radar/pull/73)。`type=rss` 的频道地址单独请求，不再写入 OPML 文件路径；`type=opmlrss` 仍用清单文件。同一地址只拉一次。
 - 根因：频道地址和清单文件共用一个路径格子。地址被当成 Windows 文件路径后，采集还没请求油管就失败，页面油管通道一直异常。官方订阅地址本身是通的。
