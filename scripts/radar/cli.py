@@ -136,7 +136,11 @@ from scripts.radar.pipeline import (
 )
 from scripts.radar.retention import (
     apply_retention,
+    load_favorite_keys,
     load_or_init_effective_at,
+    load_or_init_read24h_effective_at,
+    load_radar_deleted_keys,
+    load_radar_read_state,
     load_tombstones,
     save_tombstones,
 )
@@ -1082,6 +1086,16 @@ def merge_archive_stage(session: Any, ctx: RunContext, collected: CollectStageRe
     output_dir = ctx.archive_path.parent
     tombstones = load_tombstones(output_dir)
     effective_at = load_or_init_effective_at(output_dir, now)
+    read24h_effective_at = load_or_init_read24h_effective_at(output_dir, now)
+    # #807：已阅表和收藏文件由工作台同步到采集机，路径走环境变量；没配或读不到时本轮不按时间删。
+    read_state, read_failed = load_radar_read_state(os.environ.get("OMNIA_RADAR_STATE"))
+    favorite_keys = load_favorite_keys(os.environ.get("OMNIA_COLLECTIONS_FILE"))
+    # 雷达批量删帖名单：OMNIA_RADAR_DELETED 优先，缺省取 radar-state.json 同目录的 radar-deleted.json。
+    deleted_path = str(os.environ.get("OMNIA_RADAR_DELETED") or "").strip()
+    state_path = str(os.environ.get("OMNIA_RADAR_STATE") or "").strip()
+    if not deleted_path and state_path:
+        deleted_path = str(Path(state_path).with_name("radar-deleted.json"))
+    deleted_keys = load_radar_deleted_keys(deleted_path, now)
     archive = ctx.archive
     raw_items = collected.raw_items
     statuses = collected.statuses
@@ -1183,7 +1197,7 @@ def merge_archive_stage(session: Any, ctx: RunContext, collected: CollectStageRe
     backfill_bilibili_archive_publish_times(session, archive)
 
     # 归档修剪始终执行；--all-time 只决定发布视图窗口，不再豁免修剪。
-    # 宽限与 14×24 小时时钟由保留模块负责，不再使用 --archive-days 当天数真源。
+    # 「已阅满 24 小时且未收藏才删」由保留模块负责，不再使用 --archive-days 当天数真源。
     retained = apply_retention(
         archive,
         now,
@@ -1191,6 +1205,11 @@ def merge_archive_stage(session: Any, ctx: RunContext, collected: CollectStageRe
         tombstones=tombstones,
         output_dir=output_dir,
         archive_path=ctx.archive_path,
+        read_state=read_state,
+        read_failed=read_failed,
+        read24h_effective_at=read24h_effective_at,
+        favorite_keys=favorite_keys,
+        deleted_keys=deleted_keys,
     )
     if retained["retention"].get("last_prune_status") == "failed":
         save_tombstones(output_dir, tombstones)
