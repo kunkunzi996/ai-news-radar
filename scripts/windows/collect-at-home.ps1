@@ -37,6 +37,12 @@ try {
   if (Test-Path $wechat) { $env:WE_MP_RSS_JSONL_DIR = $wechat }
   $cookie = Join-Path $Root 'local-secrets\bilibili-cookies.txt'
   if (Test-Path $cookie) { $env:BILIBILI_COOKIE_FILE = $cookie }
+  # #807: workbench syncs radar-state.json / collections.json here; archive retention reads them (missing = no time-based prune).
+  $omniaData = 'C:\OMNIA\production-data'
+  $radarState = Join-Path $omniaData 'radar-state.json'
+  if (-not $env:OMNIA_RADAR_STATE -and (Test-Path $radarState)) { $env:OMNIA_RADAR_STATE = $radarState }
+  $collections = Join-Path $omniaData 'collections.json'
+  if (-not $env:OMNIA_COLLECTIONS_FILE -and (Test-Path $collections)) { $env:OMNIA_COLLECTIONS_FILE = $collections }
 
   $config = Join-Path $Root '.local\online-sources.json'
   if (-not (Test-Path $config)) { $config = Join-Path $Root 'config\online-sources.json' }
