@@ -675,7 +675,7 @@ class TopicFilterTests(unittest.TestCase):
             session.calls[2][1]["params"],
             {"mode": "all", "window": "24h", "limit": 100, "cursor": "cursor-2"},
         )
-        self.assertIn("aihot-skill/0.2.0", session.calls[0][1]["headers"]["User-Agent"])
+        self.assertEqual(session.calls[0][1]["headers"]["User-Agent"], "aihot-api/2.0.0")
 
     def test_parse_curated_media_feed_applies_strict_title_filter_and_cap(self):
         xml = """<?xml version='1.0' encoding='UTF-8'?>
