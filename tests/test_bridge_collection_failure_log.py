@@ -25,8 +25,20 @@ def run_git(cwd: Path, *args: str) -> str:
 
 
 PARTIAL_RUNNER = r'''
-import argparse, hashlib, json
+import argparse, hashlib, json, shutil, sys
 from pathlib import Path
+
+# 正式脚本采完后会再调一次 --merge-keep-last 合并被风控号的上次成功行；假 runner 原样透传本轮结果。
+if "--merge-keep-last" in sys.argv:
+    m = argparse.ArgumentParser()
+    m.add_argument("--merge-keep-last", action="store_true")
+    m.add_argument("--keep-last-current", required=True)
+    m.add_argument("--keep-last-receipts", required=True)
+    m.add_argument("--keep-last-output", required=True)
+    m.add_argument("--keep-last-previous")
+    ma = m.parse_args()
+    shutil.copyfile(ma.keep_last_current, ma.keep_last_output)
+    raise SystemExit(0)
 
 p = argparse.ArgumentParser()
 p.add_argument("--crawler-root")
