@@ -3,7 +3,13 @@
 > 跨窗口接力用，只写下一轮必须知道的。长期施工规则在 `CLAUDE.md`，完整状态在 `PROJECT_STATE.md`。
 
 
-## 当前入口（2026-11-29）：GitHub 无 Release 仓库看最近几条提交（#76 已合，已上生产）
+## 当前入口（2026-12-08）：AI HOT 采集改用 aihot-api/2.0.0（已合，已采通）
+
+- master `b30df1d`。采集身份是 `aihot-api/2.0.0`，不要再写回 `aihot-skill/0.2.0` 或浏览器伪装。站点对旧身份回 567。
+- 2026-12-08 23:52 北京手动采集已成功，公开列表有 12 月 6 日至 8 日的精选。NUC 运行目录没有整仓快进，只有 `scripts/radar/common.py` 这一行是手改；工作区还有 `data/**`。不要在那里 `git pull --ff-only` 或 reset。
+- 本仓无活跃四文件。未做评审，未跑全量 pytest。
+
+## 此前（2026-11-29）：GitHub 无 Release 仓库看最近几条提交（#76 已合，已上生产）
 
 - master `d0677c5`：[PR #76](https://github.com/kunkunzi996/ai-news-radar/pull/76)。没有 Release 的仓库读最近 20 条提交，挑最新一条够分的；更早的只看 7 天内，详情每仓库每轮至多 3 次，每轮每仓库仍至多一条。
 - NUC 运行目录已快进到 `d0677c5`，工作区只剩 `data/**` 和未跟踪的 `RESTORE-xsel-20261029.txt`，没有代码手改，可以 `git pull --ff-only`；仍不要 reset。生产采集是 `RadarHomeCollect`，Actions 采集与 `RadarAutoFF` 都已停用，合 master 后要手动快进。

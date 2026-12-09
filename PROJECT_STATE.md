@@ -1,7 +1,15 @@
 # PROJECT_STATE
 
 
-## 当前（2026-11-29）：GitHub 无 Release 仓库看最近几条提交（#76 已合，已上生产）
+## 当前（2026-12-08）：AI HOT 采集改用 aihot-api/2.0.0（已合，已采通）
+
+- master `b30df1d`。`scripts/radar/common.py` 的 `AIHOT_API_UA` 从带 `aihot-skill/0.2.0` 的浏览器伪装，改成 `aihot-api/2.0.0`。站点认这个旧身份就回 567 `blocked`，同一台机器换掉这段就能拿到条目。
+- 根因：不是整机被封，也不是 `aihot.news` 挂了。只拒绝 User-Agent 里的 `aihot-skill/0.2.0`。列表最后一次采到停在 2026-11-29，12 月没有新精选。
+- 验收：`tests/test_topic_filter.py` 里 `test_fetch_aihot_uses_v1_all_pool_without_score_gate` 通过。未跑全量 pytest，未做双轴评审。2026-12-08 23:52 北京在 NUC 手动跑 `collect-at-home.ps1`，结果 0。`aihot` ok，本轮 19 条。公开列表 `generated_at` `2026-12-08T15:52:05Z`，AI HOT 14 条，发布日为 12 月 6 日 3 条、7 日 6 条、8 日 5 条。
+- 部署：GitHub `master` 已是 `b30df1d`。NUC `C:\AI-news-reader\ai-news-radar-run` 没有整仓快进，工作区仍有 `data/**` 等未提交改动。正在跑的 `scripts/radar/common.py` 只改了这一行身份。下次不要在这份脏工作区上 `git pull --ff-only` 或 reset。
+- 当前无活跃 SPEC/PLAN/TASK/TEST。轻量热修，无四文件可归档。不要把 Cookie、Token 写进仓库、日志或对话。
+
+## 此前（2026-11-29）：GitHub 无 Release 仓库看最近几条提交（#76 已合，已上生产）
 
 - master `d0677c5`：[PR #76](https://github.com/kunkunzi996/ai-news-radar/pull/76)。提交兜底抽成 `_github_commit_fallback_items`：读最近 20 条，挑最新一条够 70 分的；最新一条总会参评，更早的只看 7 天内（短于归档 14 天）；Merge / 文档 / 无功能意图不发详情请求，详情每仓库每轮至多 3 次；每轮每仓库仍至多一条，按日合并不变。
 - 根因：原先只评最上面一条提交。PR 合并提交、改 README 在最上面时，同批 feat 看不见（`biuworks/bilibili-digest` 11-21 的 feat 被 `Merge pull request #20` 盖住）。打分规则、release 路径、`empty_repository` / `no_important_update` 语义都没改。
