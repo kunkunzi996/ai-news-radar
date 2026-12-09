@@ -930,6 +930,8 @@ class GitHubStarServiceTests(GitHubStarsTestCase):
             return snapshot
 
         with patch.object(online_sources, "audit_online_source_operation", return_value=None), patch.object(
+            online_sources, "read_local_online_overlay", return_value=None
+        ), patch.object(
             online_sources, "_read_online_json_config", return_value=config
         ), patch.object(
             github_stars,
@@ -953,6 +955,8 @@ class GitHubStarServiceTests(GitHubStarsTestCase):
             "private_skipped_count": 0,
         }
         with patch.object(online_sources, "audit_online_source_operation", return_value=None), patch.object(
+            online_sources, "read_local_online_overlay", return_value=None
+        ), patch.object(
             online_sources, "_read_online_json_config", return_value=config
         ), patch.object(
             github_stars, "fetch_github_star_snapshot", return_value=snapshot
@@ -975,13 +979,15 @@ class GitHubStarServiceTests(GitHubStarsTestCase):
         }
         preview_hash = github_stars.build_github_star_preview(initial, snapshot)["preview_hash"]
         with patch.object(online_sources, "audit_online_source_operation", return_value=None), patch.object(
+            online_sources, "read_local_online_overlay", return_value=None
+        ), patch.object(
             online_sources,
             "_read_online_json_config",
             side_effect=[initial, changed],
         ), patch.object(
             github_stars, "fetch_github_star_snapshot", return_value=snapshot
         ) as fetch_mock, patch.object(
-            online_sources, "apply_online_source_config_operation"
+            online_sources, "write_local_online_overlay"
         ) as apply_mock:
             with self.assertRaises(github_stars.GitHubStarsError) as raised:
                 github_stars.apply_github_star_sync(
@@ -1004,16 +1010,16 @@ class GitHubStarServiceTests(GitHubStarsTestCase):
         config = config_with([source])
         captured = {}
 
-        def capture_operation(_root, candidate, **kwargs):
+        def capture_operation(_root, candidate):
             captured["candidate"] = candidate
-            captured["kwargs"] = kwargs
-            return {"ok": True, "outcome": "pushed"}
 
         with patch.object(online_sources, "audit_online_source_operation", return_value=None), patch.object(
+            online_sources, "read_local_online_overlay", return_value=None
+        ), patch.object(
             online_sources, "_read_online_json_config", return_value=config
         ), patch.object(
             online_sources,
-            "apply_online_source_config_operation",
+            "write_local_online_overlay",
             side_effect=capture_operation,
         ):
             result = github_stars.unbind_github_star_sync(
@@ -1032,7 +1038,6 @@ class GitHubStarServiceTests(GitHubStarsTestCase):
         self.assertEqual(kept["enabled"], source["enabled"])
         self.assertEqual(kept["name"], source["name"])
         self.assertEqual(kept["notes"], source["notes"])
-        self.assertEqual(captured["kwargs"]["operation_kind"], "unbind")
 
 
 if __name__ == "__main__":

@@ -9,31 +9,30 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config" / "online-sources.json"
 OPML_PATH = ROOT / "feeds" / "online-sources.opml"
 
-# 生产当前打开的 RSS/YouTube 订阅成员。
+# 生产当前打开的 RSS/YouTube 订阅成员：只有两个 YouTube 频道（见 AGENTS.md）。
 ENABLED_FEED_IDS = (
-    "online_feed_microsoft_ai_blog",
-    "online_feed_simon_willison",
     "online_youtube_mrbrain",
     "online_youtube_xiaodaodalang",
 )
-# 名单里还在、但必须停用。
-DISABLED_FEED_IDS = (
+# 名单里还在、但必须停用。目前没有这类成员。
+DISABLED_FEED_IDS = ()
+# 公开博客 RSS 与 HighLevelz 已从名单拿掉（微软 AI 博客 2026-09-11 在管理页删除）；若以后加回，也必须停用。
+ABSENT_OR_DISABLED_FEED_IDS = (
+    "online_feed_microsoft_ai_blog",
+    "online_feed_simon_willison",
     "online_feed_openai_news",
     "online_youtube_highlevelz",
-)
-# 已从名单拿掉；若以后加回，也必须停用。
-ABSENT_OR_DISABLED_FEED_IDS = (
     "online_feed_hugging_face_blog",
     "online_feed_google_ai_blog",
     "online_feed_google_deepmind_blog",
 )
 ENABLED_FEED_URLS = (
-    "https://news.microsoft.com/source/topics/ai/feed/",
-    "https://simonwillison.net/atom/everything/",
     "https://www.youtube.com/feeds/videos.xml?channel_id=UC26hLZoe-haxcuLYxzWAiNg",
     "https://www.youtube.com/feeds/videos.xml?channel_id=UCYPT3wl0MgbOz63ho166KOw",
 )
 OMITTED_FEED_URLS = (
+    "https://news.microsoft.com/source/topics/ai/feed/",
+    "https://simonwillison.net/atom/everything/",
     "https://openai.com/news/rss.xml",
     "https://huggingface.co/blog/feed.xml",
     "https://blog.google/technology/ai/rss/",
